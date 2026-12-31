@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="id"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>RenderLokal glTF Player</title>
+<style>html,body{margin:0;padding:0;background:#14110d;overflow:hidden}canvas{display:block;width:100vw;height:100vh}</style>
+<script src="./config.js"></script>
+</head><body>
+<canvas id="out"></canvas>
+<script type="module">
+import * as THREE from './three.module.min.js';
+import { GLTFLoader } from './GLTFLoader.js';
+
+const cfg = window.__RL_GLTF__ || {};
+function hb(s){ try{ AndroidBridge.onHeartbeat(String(s)); }catch(e){} console.log('[gltf]',s); }
+window.addEventListener('error',e=>{ try{AndroidBridge.onError('glTF JS: '+e.message);}catch(_){} });
+
+let renderer, scene, camera, mixer, actions=[], clipDur=0, W=1080, H=1920;
+const out = document.getElementById('out');
+const ctx = out.getContext('2d');
+
+function colorOf(v, fallback){
+  if(!v) return fallback;
+  if(typeof v==='string') return v;
+  return v.color || v.top || fallback;
+}
+function bgColors(){
+  const b = cfg.background || cfg.bg;
+  if(b && typeof b==='object') return [b.top||b.color||'#87c5e8', b.bottom||b.color2||b.top||'#f6dfae'];
+  return [colorOf(b,'#87c5e8'), cfg.background2 || cfg.bg2 || '#f6dfae'];
+}
+function encodePath(p){
+  return String(p).split('/').map(seg=> seg==='..'||seg==='.' ? seg : encodeURIComponent(seg)).join('/');
+}
+function normLines(){
+  const raw = cfg.lines || cfg.dialogue || cfg.subtitles || [];
+  if(!Array.isArray(raw)) return [];
+  return raw.map((l,i)=>{
+    if(typeof l==='string') return {start:i*2.5,end:i*2.5+2.5,text:l,speaker:''};
+    let start = l.start ?? l.t ?? l.time ?? l.at ?? (l.startMs!=null?l.startMs/1000:undefined);
+    let end = l.end ?? (l.endMs!=null?l.endMs/1000:undefined);
+    if(start==null) start = i*2.5;
+    if(end==null || end<=start) end = start + (l.duration||l.dur||2.5);
+    return {start:+start,end:+end,text:String(l.text||l.subtitle||l.line||''),speaker:String(l.speaker||l.name||'')};
+  }).filter(l=>l.text);
+}
+const LINES = normLines();
+
+function fitCamera(object){
+  const box = new THREE.Box3().setFromObject(object);
+  const center = box.getCenter(new THREE.Vector3());
+  const size = box.getSize(new THREE.Vector3());
+  const radius = Math.max(size.length()/2, 0.001);
+  const camCfg = (cfg.camera && typeof cfg.camera==='object') ? cfg.camera : {};
+  const fov = camCfg.fov || 42;
+  camera = new THREE.PerspectiveCamera(fov, W/H, Math.max(radius/100,0.01), radius*100+100);
+  let dir = new THREE.Vector3(0.38,0.32,1).normalize();
+  if(Array.isArray(camCfg.direction)) dir = new THREE.Vector3(...camCfg.direction).normalize();
+  const vFov = THREE.MathUtils.degToRad(fov);
+  const hFov = 2*Math.atan(Math.tan(vFov/2)*(W/H));
+  // Fit lebar/tinggi kotak model (bukan bola diagonal yang terlalu jauh),
+  // sisakan ruang subtitle di bawah pada portrait.
+  const fitH = (size.y/2) / Math.tan(vFov/2);
+  const fitW = (size.x/2 + size.z*0.35) / Math.tan(hFov/2);
+  const dist = Math.max(fitH, fitW) * (camCfg.margin || (W<H ? 1.22 : 1.10)) + size.z/2;
+  const target = Array.isArray(camCfg.target) ? new THREE.Vector3(...camCfg.target) : center;
+  if(Array.isArray(camCfg.position)) camera.position.set(...camCfg.position);
+  else camera.position.copy(target).addScaledVector(dir, dist);
+  camera.lookAt(target);
+  hb('kamera auto-fit ukuran='+size.x.toFixed(2)+'x'+size.y.toFixed(2)+'x'+size.z.toFixed(2)+' jarak='+camera.position.distanceTo(target).toFixed(2));
+}
+
+async function init(w,h,fps){
+  W=w; H=h; out.width=w; out.height=h;
+  hb('player glTF mulai, model='+cfg.model);
+  renderer = new THREE.WebGLRenderer({antialias:true,alpha:true,preserveDrawingBuffer:true,powerPreference:'high-performance'});
+  renderer.setSize(w,h,false);
+  renderer.setPixelRatio(1);
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = cfg.exposure || 1.05;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  scene = new THREE.Scene();
+
+  const loader = new GLTFLoader();
+  const url = encodePath(cfg.model || '../model.glb');
+  hb('memuat model '+url);
+  const gltf = await loader.loadAsync(url);
+  scene.add(gltf.scene);
+  hb('model termuat, animasi: '+(gltf.animations.map(a=>a.name+'('+a.duration.toFixed(2)+'s)').join(', ')||'tidak ada'));
+
+  let hasLight=false;
+  gltf.scene.traverse(o=>{
+    if(o.isLight) hasLight=true;
+    if(o.isMesh){ o.castShadow=true; o.receiveShadow=true; }
+  });
+  if(!hasLight){
+    scene.add(new THREE.HemisphereLight(0xffffff,0x8a6f4d,1.15));
+    const sun = new THREE.DirectionalLight(0xfff2dd,2.4);
+    sun.position.set(4,7,5); sun.castShadow=true;
+    sun.shadow.mapSize.set(1024,1024);
+    scene.add(sun);
+    const fill = new THREE.DirectionalLight(0xdcecff,0.55);
+    fill.position.set(-5,3,-4); scene.add(fill);
+    hb('lampu bawaan ditambahkan (model tanpa lampu)');
+  }
+
+  const camCfg = cfg.camera;
+  if(camCfg==='scene' || (camCfg==null && gltf.cameras && gltf.cameras.length)){
+    camera = gltf.cameras[0];
+    if(camera.isPerspectiveCamera){ camera.aspect=W/H; camera.updateProjectionMatrix(); }
+    hb('kamera dari scene Blender dipakai');
+  } else {
+    fitCamera(gltf.scene);
+  }
+
+  mixer = new THREE.AnimationMixer(gltf.scene);
+  let clips = gltf.animations || [];
+  if(cfg.animation){
+    const wanted = Array.isArray(cfg.animation)?cfg.animation:[cfg.animation];
+    const picked = clips.filter(c=>wanted.includes(c.name));
+    if(picked.length) clips=picked;
+    else hb('animasi "'+wanted.join(',')+'" tidak ditemukan, semua klip dipakai');
+  }
+  for(const clip of clips){
+    const a = mixer.clipAction(clip);
+    a.setLoop(THREE.LoopRepeat, Infinity);
+    a.play(); actions.push(a);
+    clipDur = Math.max(clipDur, clip.duration);
+  }
+  renderFrame(0);
+  return {model:cfg.model, animations:clips.map(c=>c.name), clipDuration:clipDur, camera:camera.type};
+}
+
+function wrapText(text,maxChars){
+  const words=String(text).split(/\s+/), lines=[]; let cur='';
+  for(const wd of words){
+    if(cur && (cur+' '+wd).length>maxChars){lines.push(cur);cur=wd;}
+    else cur=cur?cur+' '+wd:wd;
+  }
+  if(cur)lines.push(cur);
+  return lines;
+}
+function roundRect(x,y,w,h,r){
+  ctx.beginPath();
+  ctx.moveTo(x+r,y); ctx.arcTo(x+w,y,x+w,y+h,r); ctx.arcTo(x+w,y+h,x,y+h,r);
+  ctx.arcTo(x,y+h,x,y,r); ctx.arcTo(x,y,x+w,y,r); ctx.closePath();
+}
+function drawOverlay(t){
+  const [top,bottom]=bgColors();
+  const g=ctx.createLinearGradient(0,0,0,H); g.addColorStop(0,top); g.addColorStop(1,bottom);
+  ctx.fillStyle=g; ctx.fillRect(0,0,W,H);
+  ctx.drawImage(renderer.domElement,0,0,W,H);
+
+  if(cfg.titleCard!==false && cfg.title && t<1.8){
+    const a=Math.max(0,Math.min(1,(1.8-t)/0.5));
+    ctx.fillStyle='rgba(16,12,28,'+(0.45*a)+')'; ctx.fillRect(0,0,W,H);
+    ctx.textAlign='center'; ctx.textBaseline='middle';
+    ctx.font='700 '+Math.round(W*0.085)+'px system-ui,sans-serif';
+    const lines=wrapText(cfg.title,16);
+    lines.forEach((line,i)=>{
+      const y=H*0.30+i*W*0.10;
+      ctx.lineWidth=W*0.014; ctx.strokeStyle='rgba(20,12,40,'+a+')'; ctx.strokeText(line,W/2,y);
+      ctx.fillStyle='rgba(255,225,90,'+a+')'; ctx.fillText(line,W/2,y);
+    });
+    if(cfg.subtitle){
+      ctx.font='600 '+Math.round(W*0.042)+'px system-ui,sans-serif';
+      ctx.fillStyle='rgba(255,255,255,'+a+')';
+      ctx.fillText(cfg.subtitle,W/2,H*0.30+lines.length*W*0.10+W*0.04);
+    }
+  }
+  const line=LINES.find(l=>t>=l.start&&t<l.end);
+  if(line){
+    const rows=wrapText(line.text,30), ts=W*0.047;
+    const boxH=rows.length*ts*1.25+W*0.05, boxY=H*0.965-boxH;
+    ctx.fillStyle='rgba(12,10,34,0.82)'; roundRect(W*0.05,boxY,W*0.90,boxH,W*0.03); ctx.fill();
+    if(line.speaker){
+      ctx.font='700 '+Math.round(W*0.032)+'px system-ui,sans-serif';
+      const tw=ctx.measureText(line.speaker).width+W*0.04;
+      ctx.fillStyle='#ffaa28'; roundRect(W*0.07,boxY-W*0.038,tw,W*0.05,W*0.02); ctx.fill();
+      ctx.fillStyle='#1e140a'; ctx.textAlign='left'; ctx.textBaseline='middle';
+      ctx.fillText(line.speaker,W*0.09,boxY-W*0.012);
+    }
+    ctx.font='700 '+Math.round(ts)+'px system-ui,sans-serif';
+    ctx.fillStyle='#fff'; ctx.textAlign='center'; ctx.textBaseline='middle';
+    rows.forEach((r,i)=>ctx.fillText(r,W/2,boxY+W*0.028+ts*0.62+i*ts*1.25));
+  }
+}
+
+function renderFrame(t){
+  if(!renderer) throw new Error('glTF belum init');
+  const offset=cfg.timeOffset||0;
+  let at=t+offset;
+  if(mixer && actions.length){
+    if(cfg.loop===false) at=Math.min(at,clipDur);
+    mixer.setTime(at); // deterministik: posisi animasi murni fungsi t
+  }
+  renderer.render(scene,camera);
+  drawOverlay(t);
+  return out.toDataURL('image/jpeg',0.92);
+}
+
+window.RenderLokal3D={init,renderFrame};
+hb('kontrak RenderLokal3D (glTF) terpasang');
+</script>
+</body></html>
