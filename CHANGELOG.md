@@ -3,6 +3,13 @@
 Semua perubahan penting aplikasi dicatat di sini, versi terbaru di atas.
 Format mengikuti semangat [Keep a Changelog](https://keepachangelog.com/id/1.1.0/).
 
+## [1.0.1] — versionCode 2
+
+- Perbaikan force close saat pencet Render di sebagian HP (laporan
+  Issue #1, Infinix Note 30): penolakan foreground service oleh OS
+  kini ditangkap, render tetap jalan tanpa notifikasi progres,
+  aplikasi tidak crash lagi. Berlaku mode 2D maupun 3D.
+
 ## [1.0] — versionCode 1 (rilis publik pertama)
 
 - Package diganti jadi `com.minz.render`, versi direset ke 1.0 untuk

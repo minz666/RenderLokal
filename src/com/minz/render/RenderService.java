@@ -60,7 +60,13 @@ public class RenderService extends Service {
                 started = true;
             } catch (Exception ignored) {}
         }
-        if (!started) startForeground(NOTIF_ID, notif);
+        if (!started) {
+            // Jangan pernah force close hanya karena notifikasi foreground
+            // ditolak OS (mis. Android 14 tanpa tipe service di manifest):
+            // render tetap jalan, hanya tanpa notifikasi progres.
+            try { startForeground(NOTIF_ID, notif); }
+            catch (Exception ignored) {}
+        }
         return START_STICKY;
     }
 

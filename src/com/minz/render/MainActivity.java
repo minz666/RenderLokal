@@ -141,13 +141,13 @@ public class MainActivity extends Activity {
     private static final int[] RES_W = {720, 1080, 1280, 1920};
     private static final int[] RES_H = {1280, 1920, 720, 1080};
     private static final String[] FPSS = {"24 fps", "30 fps", "60 fps"};
-    static final int VERSION_CODE = 1;
-    static final String VERSION_NAME = "1.0";
+    static final int VERSION_CODE = 2;
+    static final String VERSION_NAME = "1.0.1";
     static final String UPDATE_VERSION_URL =
         "https://raw.githubusercontent.com/minz666/RenderLokal/main/version.json";
     // Ping statistik anonim (maks 1x/hari): hanya UUID acak lokal + versi.
-    // Endpoint statistik pemilik;
-    // selama placeholder, tidak ada yang dikirim.
+    // Ganti ABE_SUBDOMAIN dengan subdomain Cloudflare pemilik sebelum rilis;
+    // selama placeholder, tidak ada yang dikirim. Lihat cloudflare-worker/.
     static final String STATS_URL =
         "https://renderlokal-stats.minz-airdrop.workers.dev/ping";
 
@@ -410,7 +410,7 @@ public class MainActivity extends Activity {
             "RenderLokal v" + VERSION_NAME + " ready. Import a ZIP package, choose resolution and frame rate, then render."));
     }
 
-    /** Ping statistik anonim ke server pemilik, maks 1x/hari.
+    /** Ping statistik anonim ke Cloudflare Worker pemilik, maks 1x/hari.
      *  Isi hanya UUID acak (dibuat + disimpan lokal), versi, "android".
      *  Tanpa data pribadi/isi paket. Sepenuhnya senyap: tidak menulis
      *  ke log UI, berhasil maupun gagal.

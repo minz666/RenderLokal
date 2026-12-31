@@ -1,6 +1,6 @@
 {
-  "versionCode": 1,
-  "versionName": "1.0",
+  "versionCode": 2,
+  "versionName": "1.0.1",
   "url": "https://github.com/minz666/RenderLokal/releases/latest/download/RenderLokal.apk",
-  "catatan": "RenderLokal 1.0 rilis publik pertama, package com.minz.render. Pengguna versi pengembangan id.abe.renderlokal perlu uninstall versi lama dulu."
+  "catatan": "RenderLokal 1.0.1: perbaikan force close saat pencet Render di sebagian HP (foreground service ditolak OS kini tidak lagi membuat aplikasi crash, render tetap jalan)."
 }
