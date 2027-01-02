@@ -1,5 +1,7 @@
 # RenderLokal
 
+[Bahasa Indonesia](README.md) · [English](README.en.md) · [简体中文](README.zh-CN.md)
+
 **Render video langsung di HP Android, tanpa server.**
 
 RenderLokal adalah aplikasi Android untuk me-render paket video berbentuk
