@@ -3,6 +3,19 @@
 Semua perubahan penting aplikasi dicatat di sini, versi terbaru di atas.
 Format mengikuti semangat [Keep a Changelog](https://keepachangelog.com/id/1.1.0/).
 
+## [1.0.2] — versionCode 3
+
+- Audio semua format: WAV PCM 8/16/24/32-bit + float, MP3, M4A/AAC,
+  OGG Vorbis/Opus, FLAC dan format lain yang codec-nya didukung HP,
+  didecode ke PCM lalu AAC. Audio multi-channel di-downmix ke stereo.
+- Cek paket sebelum render: file yang dirujuk engine.html tapi tidak
+  ikut di ZIP disebut di log saat impor; zip proyek Blender
+  (.py/.blend tanpa manifest/engine/GLB) ditolak dengan penjelasan
+  ekspor GLB, tidak lagi ditebak.
+- `foregroundServiceType="mediaPlayback"` terdeklarasi (perbaikan
+  Issue #1 yang benar), render background terlindungi foreground
+  service.
+
 ## [1.0.1] — versionCode 2
 
 - Perbaikan force close saat pencet Render di sebagian HP (laporan

@@ -141,8 +141,8 @@ public class MainActivity extends Activity {
     private static final int[] RES_W = {720, 1080, 1280, 1920};
     private static final int[] RES_H = {1280, 1920, 720, 1080};
     private static final String[] FPSS = {"24 fps", "30 fps", "60 fps"};
-    static final int VERSION_CODE = 2;
-    static final String VERSION_NAME = "1.0.1";
+    static final int VERSION_CODE = 3;
+    static final String VERSION_NAME = "1.0.2";
     static final String UPDATE_VERSION_URL =
         "https://raw.githubusercontent.com/minz666/RenderLokal/main/version.json";
     // Ping statistik anonim (maks 1x/hari): hanya UUID acak lokal + versi.
@@ -946,11 +946,12 @@ public class MainActivity extends Activity {
     }
     private File findAudioFile(List<File> files, File base) {
         File f = findByName(files, base, "audio.m4a", "audio.wav", "audio.mp3", "mix.m4a", "mix.wav",
-            "voice.m4a", "voice.wav", "voiceover.m4a", "narration.m4a", "sound.m4a");
+            "voice.m4a", "voice.wav", "voiceover.m4a", "narration.m4a", "sound.m4a",
+            "audio.ogg", "audio.opus", "audio.flac", "mix.ogg", "mix.opus", "mix.flac", "mix.mp3");
         if (f != null) return f;
         File best = null; int bestScore = Integer.MAX_VALUE;
         for (File x : files) {
-            if (!hasExt(x.getName(), ".m4a", ".wav", ".mp3", ".aac")) continue;
+            if (!hasExt(x.getName(), ".m4a", ".wav", ".mp3", ".aac", ".ogg", ".opus", ".flac", ".m4b", ".amr", ".awb", ".3gp", ".wma")) continue;
             String n = x.getName().toLowerCase(Locale.US);
             int score = depthOf(relPath(base, x)) * 10;
             if (n.contains("audio") || n.contains("mix")) score -= 5;
@@ -1300,6 +1301,13 @@ public class MainActivity extends Activity {
                 + " (" + modelFound.length() + " byte)");
         }
 
+        // Pre-check proyek Blender/sumber: script .py/.blend (+tekstur) tanpa
+        // manifest, story, engine HTML, model GLB, dan urutan frame bukan paket
+        // RenderLokal — jangan sintesis storyboard tebakan dari teksturnya.
+        if (manifestFile == null && storyFile == null && htmlFile == null
+                && modelFound == null && frameSeq == null && blenderMarker(files) != null)
+            throw new Exception(blenderPackageMessage(files));
+
         File dir = base;
         JSONObject mf = new JSONObject();
         boolean synthesized = false;
@@ -1514,6 +1522,7 @@ public class MainActivity extends Activity {
                 || ("3d".equals(mode) && entryFile == null)
                 || ("gltf".equals(mode) && modelFile == null)
                 || ("frames".equals(mode) && frameSeq == null)) {
+            if (blenderMarker(files) != null) throw new Exception(blenderPackageMessage(files));
             throw new Exception("Paket ZIP tidak didukung. Isi yang ditemukan: " + foundFilesSummary(files, base)
                 + ". Yang bisa dirender: (1) manifest.json + scenes/shots, (2) engine.html/index.html "
                 + "mode 3D (window.RenderLokal3D), (3) model.glb/model.gltf ekspor Blender, "
@@ -1573,6 +1582,123 @@ public class MainActivity extends Activity {
         in.close();
         return bos.toString("UTF-8");
     }
+    // ---------- Pre-check paket (v1.0.2): gagal jelas, bukan tebakan ----------
+    /** Nama file penanda proyek Blender/sumber (.py/.blend), atau null. */
+    private String blenderMarker(List<File> files) {
+        for (File f : files) if (hasExt(f.getName(), ".py", ".blend", ".blend1")) return f.getName();
+        return null;
+    }
+    private String blenderPackageMessage(List<File> files) {
+        StringBuilder marks = new StringBuilder();
+        int shown = 0;
+        for (File f : files) {
+            if (!hasExt(f.getName(), ".py", ".blend", ".blend1")) continue;
+            if (shown >= 3) { marks.append(", …"); break; }
+            if (shown > 0) marks.append(", ");
+            marks.append(f.getName()); shown++;
+        }
+        return tr("Ini proyek Blender (script Python/tekstur: " + marks + "), bukan paket RenderLokal "
+                + "— tidak ada manifest.json, engine.html, model .glb/.gltf, atau story/scenes yang bisa dirender, "
+                + "jadi render dihentikan dan tidak dibuatkan storyboard tebakan. Ekspor model/animasi dari Blender "
+                + "ke .glb lalu paketkan mode gltf (manifest.json + model.glb + audio), atau kirim ZIP paket "
+                + "manifest.json + engine.html + audio.",
+            "This is a Blender project (Python script/textures: " + marks + "), not a RenderLokal package "
+                + "— there is no manifest.json, engine.html, .glb/.gltf model, or story/scenes to render, "
+                + "so rendering is stopped instead of guessing a storyboard. Export the model/animation from Blender "
+                + "to .glb and package it in gltf mode (manifest.json + model.glb + audio), or send a ZIP with "
+                + "manifest.json + engine.html + audio.");
+    }
+    /** Referensi file lokal yang jelas dari engine.html: fetch/import/src/href/.load/new URL.
+     *  URL http(s)/data/blob, template literal ${...}, dan string bukan path file diabaikan. */
+    private List<String> engineLocalRefs(String html) {
+        String[] patterns = {
+            "fetch\\s*\\(\\s*['\"`]([^'\"`]+)['\"`]",
+            "\\bimport\\s+(?:[^'\";]*?\\bfrom\\s*)?['\"]([^'\"]+)['\"]",
+            "\\bimport\\s*\\(\\s*['\"`]([^'\"`]+)['\"`]",
+            "\\b(?:src|href)\\s*=\\s*['\"]([^'\"]+)['\"]",
+            "\\.load\\s*\\(\\s*['\"`]([^'\"`]+)['\"`]",
+            "\\bnew\\s+URL\\s*\\(\\s*['\"`]([^'\"`]+)['\"`]"
+        };
+        java.util.LinkedHashSet<String> refs = new java.util.LinkedHashSet<String>();
+        for (String pat : patterns) {
+            java.util.regex.Matcher m = java.util.regex.Pattern.compile(pat).matcher(html);
+            while (m.find()) {
+                String ref = m.group(1).trim();
+                if (isLocalFileRef(ref)) refs.add(ref);
+            }
+        }
+        return new ArrayList<String>(refs);
+    }
+    private boolean isLocalFileRef(String ref) {
+        if (ref.length() == 0) return false;
+        String low = ref.toLowerCase(Locale.US);
+        if (low.startsWith("http://") || low.startsWith("https://") || low.startsWith("//")
+                || low.startsWith("data:") || low.startsWith("blob:") || low.startsWith("#")
+                || low.startsWith("mailto:") || low.startsWith("tel:") || low.startsWith("javascript:")
+                || low.startsWith("about:")) return false;
+        if (ref.contains("${") || ref.contains("*") || ref.contains("{") || ref.contains("}")
+                || ref.contains("<") || ref.contains(">") || ref.contains(" ")
+                || ref.contains("\\")) return false;
+        String path = ref;
+        int cut = path.length();
+        int q = path.indexOf('?'); if (q >= 0) cut = Math.min(cut, q);
+        int hsh = path.indexOf('#'); if (hsh >= 0) cut = Math.min(cut, hsh);
+        path = path.substring(0, cut);
+        return hasExt(path, ".glb", ".gltf", ".bin", ".png", ".jpg", ".jpeg", ".webp", ".gif",
+            ".svg", ".js", ".mjs", ".css", ".json", ".html", ".htm", ".mp3", ".m4a", ".wav",
+            ".ogg", ".opus", ".flac", ".mp4", ".webm", ".txt", ".hdr", ".exr", ".ktx2",
+            ".wasm", ".woff", ".woff2", ".ttf", ".otf");
+    }
+    /** Hard-fail bila engine.html merujuk file lokal yang tidak ikut di ZIP. */
+    private void precheckEngineRefs(File dir, File entryFile, String entryRel) throws Exception {
+        if (entryFile.length() > 16 * 1024 * 1024) {
+            log(tr("Pre-check: engine.html terlalu besar untuk dipindai, dilewati.",
+                   "Pre-check: engine.html too large to scan, skipped."));
+            return;
+        }
+        List<String> refs;
+        try { refs = engineLocalRefs(readText(entryFile)); }
+        catch (Exception e) {
+            log(tr("Pre-check: engine.html tidak bisa dipindai (", "Pre-check: engine.html could not be scanned (")
+                + e.getMessage() + ").");
+            return;
+        }
+        File entryParent = entryFile.getParentFile() == null ? dir : entryFile.getParentFile();
+        String dirCanon = dir.getCanonicalPath();
+        List<String> missing = new ArrayList<String>();
+        for (String ref : refs) {
+            String path = ref;
+            int cut = path.length();
+            int q = path.indexOf('?'); if (q >= 0) cut = Math.min(cut, q);
+            int hsh = path.indexOf('#'); if (hsh >= 0) cut = Math.min(cut, hsh);
+            path = path.substring(0, cut).replace("%20", " ");
+            File cand = path.startsWith("/") ? new File(dir, path.substring(1))
+                                             : new File(entryParent, path);
+            boolean ok = cand.isFile()
+                && cand.getCanonicalPath().startsWith(dirCanon + File.separator);
+            if (!ok) missing.add(ref);
+        }
+        if (missing.isEmpty()) {
+            log(tr("Pre-check paket lolos: " + refs.size() + " referensi file lokal di " + entryRel
+                    + (refs.isEmpty() ? " (engine mandiri, tidak merujuk file lain)." : ", semuanya ada di ZIP."),
+                   "Package pre-check passed: " + refs.size() + " local file reference(s) in " + entryRel
+                    + (refs.isEmpty() ? " (self-contained engine)." : ", all present in the ZIP.")));
+            return;
+        }
+        StringBuilder list = new StringBuilder();
+        for (String m : missing) {
+            log(tr("Pre-check: file yang dirujuk engine.html TIDAK ada di ZIP: ",
+                   "Pre-check: file referenced by engine.html is NOT in the ZIP: ") + m);
+            if (list.length() > 0) list.append(", ");
+            list.append(m);
+        }
+        throw new Exception(tr("Paket tidak lengkap — render dihentikan sebelum mulai. engine.html merujuk file "
+                + "yang tidak ikut di ZIP: " + list + ". Minta pengirim menyertakan folder/file itu "
+                + "(mis. folder assets/) di dalam ZIP, atau membuat engine.html mandiri tanpa file eksternal.",
+            "Incomplete package — rendering stopped before it started. engine.html references file(s) "
+                + "missing from the ZIP: " + list + ". Ask the sender to include that folder/file "
+                + "(e.g. the assets/ folder) in the ZIP, or make engine.html self-contained."));
+    }
     private void validateManifest(JSONObject mf, File dir) throws Exception {
         int w = mf.optInt("width", 1080), h = mf.optInt("height", 1920);
         int fps = mf.optInt("fps", 30);
@@ -1613,6 +1739,7 @@ public class MainActivity extends Activity {
                     && !ef.getCanonicalPath().equals(dirCanon))
                 throw new Exception("mode 3d: entry di luar paket ditolak: " + entry);
             log("Mode 3D Three.js: entry=" + entry + " (" + ef.length() + " byte)");
+            precheckEngineRefs(dir, ef, entry);
         } else if ("frames".equals(mode)) {
             JSONArray frames = mf.optJSONArray("frames");
             if (frames == null || frames.length() == 0)
@@ -1869,9 +1996,13 @@ public class MainActivity extends Activity {
     private AudioTrack prepareAudio(File f) throws Exception {
         String name = f.getName().toLowerCase(Locale.US);
         if (name.endsWith(".wav")) {
-            log("Audio WAV: parse PCM lalu encode AAC…");
-            Object[] pcm = parseWav(f);
-            return encodeAac((byte[]) pcm[0], (Integer) pcm[1], (Integer) pcm[2]);
+            try {
+                log("Audio WAV: parse PCM lalu encode AAC…");
+                Object[] pcm = parseWav(f);
+                return encodeAac((byte[]) pcm[0], (Integer) pcm[1], (Integer) pcm[2]);
+            } catch (Exception e) {
+                log("Parse WAV manual gagal (" + e.getMessage() + "), coba decoder bawaan HP…");
+            }
         }
         MediaExtractor ex = new MediaExtractor();
         ex.setDataSource(f.getAbsolutePath());
@@ -1904,7 +2035,7 @@ public class MainActivity extends Activity {
                 }
                 return at;
             }
-            log("Audio " + mime + ": decode ke PCM lalu encode AAC…");
+            log("Audio " + mime + " (" + f.getName() + "): decode ke PCM lalu encode AAC…");
             Object[] pcm = decodeToPcm(ex, af);
             return encodeAac((byte[]) pcm[0], (Integer) pcm[1], (Integer) pcm[2]);
         } finally { ex.release(); }
@@ -1928,6 +2059,7 @@ public class MainActivity extends Activity {
                 channels = le16(all, p + 10);
                 sampleRate = le32(all, p + 12);
                 bits = le16(all, p + 22);
+                if (audioFmt == 65534 && size >= 40) audioFmt = le16(all, p + 32); // WAVE_FORMAT_EXTENSIBLE subformat
             } else if ("data".equals(id)) {
                 int len = Math.min(size, all.length - (p + 8));
                 data = new byte[len];
@@ -1937,9 +2069,30 @@ public class MainActivity extends Activity {
             p += 8 + size + (size % 2);
         }
         if (data == null) throw new Exception("chunk data WAV tidak ditemukan");
-        if (audioFmt != 1 || bits != 16) throw new Exception("WAV harus PCM 16-bit (format=" + audioFmt + " bits=" + bits + ")");
-        log("WAV PCM16: " + sampleRate + "Hz " + channels + "ch, " + data.length + " byte");
-        return new Object[]{data, sampleRate, channels};
+        // PCM 8/16/24/32 + float32 (Blender sering ekspor 24-bit) -> PCM16 untuk encoder
+        boolean isFloat = (audioFmt == 3);
+        if (!((audioFmt == 1 && (bits == 8 || bits == 16 || bits == 24 || bits == 32))
+                || (isFloat && bits == 32)))
+            throw new Exception("WAV tidak didukung (format=" + audioFmt + " bits=" + bits + "), pakai PCM 8/16/24/32 atau float32");
+        if (bits == 16 && !isFloat) {
+            log("WAV PCM16: " + sampleRate + "Hz " + channels + "ch, " + data.length + " byte");
+            return new Object[]{data, sampleRate, channels};
+        }
+        int bytesPer = bits / 8, frames = data.length / (bytesPer * Math.max(1, channels));
+        byte[] out = new byte[frames * channels * 2];
+        for (int i = 0; i < frames * channels; i++) {
+            int o = i * bytesPer; int v;
+            if (isFloat) {
+                float fv = Float.intBitsToFloat(le32(data, o));
+                if (fv > 1f) fv = 1f; if (fv < -1f) fv = -1f;
+                v = Math.round(fv * 32767f);
+            } else if (bits == 8) v = ((data[o] & 0xff) - 128) << 8;
+            else if (bits == 24) v = ((data[o] & 0xff) | ((data[o+1] & 0xff) << 8) | (data[o+2] << 16)) >> 8;
+            else v = le32(data, o) >> 16;
+            out[i*2] = (byte) v; out[i*2+1] = (byte) (v >> 8);
+        }
+        log("WAV " + (isFloat ? "float32" : "PCM" + bits) + " -> PCM16: " + sampleRate + "Hz " + channels + "ch");
+        return new Object[]{out, sampleRate, channels};
     }
     private int le16(byte[] b, int o) { return (b[o] & 0xff) | ((b[o + 1] & 0xff) << 8); }
     private int le32(byte[] b, int o) { return (b[o] & 0xff) | ((b[o + 1] & 0xff) << 8) | ((b[o + 2] & 0xff) << 16) | ((b[o + 3] & 0xff) << 24); }
@@ -1994,7 +2147,15 @@ public class MainActivity extends Activity {
     }
     private AudioTrack encodeAac(byte[] pcm, int sampleRate, int channels) throws Exception {
         if (channels < 1) channels = 1;
-        if (channels > 2) channels = 2;
+        if (channels > 2) { // downmix ke stereo (ambil 2 channel pertama, rata-rata sisanya dibuang)
+            int frames = pcm.length / (channels * 2);
+            byte[] st = new byte[frames * 4];
+            for (int i = 0; i < frames; i++) {
+                System.arraycopy(pcm, i * channels * 2, st, i * 4, 4);
+            }
+            pcm = st; channels = 2;
+            log("Audio multi-channel di-downmix ke stereo.");
+        }
         MediaFormat fmt = MediaFormat.createAudioFormat("audio/mp4a-latm", sampleRate, channels);
         fmt.setInteger(MediaFormat.KEY_AAC_PROFILE, MediaCodecInfo.CodecProfileLevel.AACObjectLC);
         fmt.setInteger(MediaFormat.KEY_BIT_RATE, 128000);
