@@ -139,6 +139,15 @@ Syarat engine.html:
    engine.html + manifest.json + audio.m4a.
 10. Setelah ZIP jadi, sebutkan judul, durasi, fps, resolusi, dan
     ukuran ZIP-nya. Saya yang akan render sendiri di HP.
+11. Semua file yang dirujuk engine.html (model, tekstur, font) WAJIB
+    ter-inline di engine.html, atau ikut di dalam ZIP di folder assets/
+    dengan path persis seperti rujukannya. Paket yang merujuk file yang
+    tidak ikut akan ditolak aplikasi sebelum render.
+12. JANGAN kirim proyek Blender (.blend, script Python scene) — HP
+    tidak punya Blender. Animasi Blender ekspor dulu ke GLB, lalu
+    paketkan mode gltf, atau bangun ulang jadi engine.html.
+13. Audio boleh format apa pun (WAV/MP3/M4A/OGG/FLAC), tapi audio.m4a
+    AAC tetap yang paling aman.
 ```
 
 Kalau AI-nya tidak bisa mode 3D, alternatifnya mode adegan 2D: manifest

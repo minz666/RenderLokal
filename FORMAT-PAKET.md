@@ -11,7 +11,8 @@ tampil di aplikasi (panel log + tombol Salin/Bagikan log).
 ```
 paket-<judul>.zip
 ├── manifest.json      (wajib, di root ZIP atau satu folder di dalamnya)
-├── audio.m4a          (opsional tapi dianjurkan; .m4a AAC / .wav PCM16 / .mp3)
+├── audio.m4a          (opsional tapi dianjurkan; semua format audio diterima —
+│                       WAV semua bit/MP3/M4A/OGG/FLAC — audio.m4a AAC paling aman)
 ├── README.txt         (opsional: catatan untuk Abe)
 └── assets/*.png|jpg   (opsional: gambar latar per adegan)
 ```
@@ -92,8 +93,10 @@ Koordinat `x`/`y` adalah fraksi layar 0–1 (`y` = garis tanah kaki karakter/pro
 
 - **`.m4a` AAC** — dianjurkan: passthrough tanpa encode ulang, file kecil.
   Buat dari mix final: `ffmpeg -i mix.wav -c:a aac -b:a 128k audio.m4a`
-- **`.wav` PCM 16-bit** — di-encode AAC di HP.
-- **`.mp3`** — di-decode lalu encode AAC di HP.
+- **Semua format audio diterima**: WAV semua bit (8/16/24/32 + float),
+  MP3, M4A/AAC, OGG Vorbis/Opus, FLAC, dan format lain yang codec-nya
+  didukung HP — di-decode lalu encode AAC di HP. `audio.m4a` AAC tetap
+  paling aman.
 - Audio harus sudah mix final (voice + BGM ducking + SFX jauh di bawah suara),
   durasi sama dengan `duration`.
 
@@ -138,6 +141,10 @@ Jangan kirim ZIP yang belum lolos checker.
 Paket 3D: manifest `"mode": "3d"`, `"entry": "engine.html"`, tanpa `scenes`.
 ZIP berisi `engine.html` self-contained (Three.js + font ter-inline data URL,
 story ter-embed — aplikasi memblokir semua jaringan) + audio seperti biasa.
+Semua file yang dirujuk `engine.html` (model, tekstur, font) wajib ter-inline
+atau ikut di ZIP di folder `assets/` dengan path persis seperti rujukannya —
+paket yang merujuk file yang tidak ikut ditolak aplikasi sebelum render
+(cek paket saat impor menyebut file yang hilang).
 Aplikasi memuat entry di WebView (GPU HP), lalu meminta frame deterministik
 per waktu lewat JS bridge; bitmap frame masuk encoder hardware yang sama,
 dengan log/ETA/background yang sama. Pilihan pengguna tetap hanya resolusi +
@@ -236,6 +243,10 @@ memaksa kamera Blender; atau objek `{position:[x,y,z], target:[x,y,z], fov}`),
 `background` (hex atau `{top,bottom}` gradasi), `lines` (subtitle opsional),
 `timeOffset`, `exposure`. Model `.glb`/`.gltf` di ZIP **terdeteksi otomatis
 walau tanpa manifest** (durasi lalu dari audio atau default 10 detik).
+
+Jangan kirim proyek Blender mentah (`.blend`, script Python scene) sebagai
+paket — HP tidak punya Blender, dan zip seperti itu ditolak aplikasi dengan
+penjelasan ekspor GLB. Animasi Blender selalu diekspor dulu ke GLB.
 
 ### Export dari Blender
 
