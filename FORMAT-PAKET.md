@@ -1,5 +1,7 @@
 # Format Paket Render RenderLokal — Standar Produksi
 
+[Bahasa Indonesia](FORMAT-PAKET.md) · [English](FORMAT-PAKET.en.md) · [简体中文](FORMAT-PAKET.zh-CN.md)
+
 **Workflow tetap (keputusan Abe, 31 Des 2026):** setiap selesai membuat cerita,
 Muse mengirim **file ZIP paket render**; Abe men-download ZIP itu dan
 me-render sendiri di aplikasi **RenderLokal** di HP Android-nya. Muse tidak

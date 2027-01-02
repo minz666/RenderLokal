@@ -85,7 +85,7 @@ paket-render.zip
 
 The full specification, including the 3D mode JavaScript contract
 (`window.RenderLokal3D.init/renderFrame`), the 2D scene shape, and the
-Blender export guide, is in [FORMAT-PAKET.md](FORMAT-PAKET.md).
+Blender export guide, is in [FORMAT-PAKET.md](FORMAT-PAKET.en.md).
 
 ## Prompt for other AI / Muse
 
@@ -160,7 +160,7 @@ If the AI can't do 3D mode, the alternative is 2D scene mode: a manifest
 without `mode`/`entry`, but it must have `scenes` containing a list of
 scenes `{start, end, bg, sign, speaker, subtitle, characters, props}` —
 the important thing is `scenes` must not be empty. Details are in
-[FORMAT-PAKET.md](FORMAT-PAKET.md).
+[FORMAT-PAKET.md](FORMAT-PAKET.en.md).
 
 ## Privacy
 

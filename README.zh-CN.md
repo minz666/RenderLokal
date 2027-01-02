@@ -76,7 +76,7 @@ paket-render.zip
 
 完整规范，包括 3D 模式的 JavaScript 契约
 （`window.RenderLokal3D.init/renderFrame`）、2D 场景结构和 Blender
-导出指南，见 [FORMAT-PAKET.md](FORMAT-PAKET.md)。
+导出指南，见 [FORMAT-PAKET.md](FORMAT-PAKET.zh-CN.md)。
 
 ## 给其他 AI / Muse 的指令
 
@@ -144,7 +144,7 @@ engine.html 要求：
 如果 AI 无法使用 3D 模式，替代方案是 2D 场景模式：manifest 不带
 `mode`/`entry`，但必须有 `scenes`，包含场景列表
 `{start, end, bg, sign, speaker, subtitle, characters, props}` — 重要
-的是 `scenes` 不能为空。详情见 [FORMAT-PAKET.md](FORMAT-PAKET.md)。
+的是 `scenes` 不能为空。详情见 [FORMAT-PAKET.md](FORMAT-PAKET.zh-CN.md)。
 
 ## 隐私
 
